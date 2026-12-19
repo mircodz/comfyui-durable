@@ -8,11 +8,12 @@ const OVERSCAN = 800;
 
 const css = `
 .ib-root { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-size: 13px; color: var(--base-foreground); background: var(--interface-panel-surface); }
-.ib-bar { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--interface-stroke); }
+.ib-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--interface-stroke); }
 .ib-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.ib-search { position: relative; flex: 1; }
+.ib-row.nowrap { flex-wrap: nowrap; gap: 8px; }
+.ib-search { position: relative; flex: 1; min-width: 0; }
 .ib-search > [class*=icon-] { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
-.ib-search input { width: 100%; height: 32px; padding: 0 10px 0 32px; border: 1px solid transparent; border-radius: 8px; outline: none; font: inherit; color: inherit; background: var(--secondary-background); }
+.ib-search input { width: 100%; height: 30px; padding: 0 10px 0 32px; border: 1px solid transparent; border-radius: 8px; outline: none; font: inherit; color: inherit; background: var(--secondary-background); }
 .ib-search input:focus { border-color: var(--border-default); }
 .ib-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; color: inherit; background: var(--secondary-background); }
 .ib-btn:hover { background: var(--secondary-background-hover); }
@@ -20,9 +21,9 @@ const css = `
 .ib-btn.ghost:hover { background: var(--secondary-background-hover); color: var(--base-foreground); }
 .ib-btn.active { background: var(--primary-background); color: #fff; }
 .ib-btn.danger { background: var(--destructive); color: #fff; }
-.ib-count { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
-.ib-size { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
-.ib-size input { width: 90px; accent-color: var(--primary-background); }
+.ib-count { margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.ib-size { flex: none; display: flex; align-items: center; gap: 5px; color: var(--muted-foreground); }
+.ib-size input { width: 72px; accent-color: var(--primary-background); }
 .ib-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .ib-scroll { position: relative; flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; contain: layout paint; scrollbar-width: none; }
 .ib-scroll::-webkit-scrollbar { display: none; }
@@ -42,16 +43,48 @@ const css = `
 .ib-menu-item.danger { color: var(--destructive); }
 .ib-menu-sep { height: 1px; margin: 4px 2px; background: var(--border-default); }
 .ib-badge { position: absolute; left: 4px; top: 4px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #000a; color: #fff; pointer-events: none; }
+.ib-stack { position: absolute; right: 4px; bottom: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 10px; background: #000b; color: #fff; cursor: pointer; border: 1px solid #fff3; line-height: 1.4; }
+.ib-stack:hover { background: var(--primary-background); border-color: transparent; }
 .ib-fav { position: absolute; right: 4px; top: 4px; width: 16px; height: 16px; color: var(--color-brand-yellow, #fd0); filter: drop-shadow(0 0 2px #000); pointer-events: none; }
+.ib-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.ib-chips:empty { display: none; }
+.ib-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 6px 0 8px; border-radius: 12px; font-size: 11px; background: var(--secondary-background); color: var(--base-foreground); }
+.ib-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-chip button { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.ib-chip button:hover { background: var(--secondary-background-hover); color: var(--base-foreground); }
+.ib-popover { position: fixed; z-index: 10001; width: 280px; max-width: calc(100vw - 16px); max-height: 360px; display: flex; flex-direction: column; padding: 6px; border-radius: 8px; font-size: 12px; background: var(--interface-panel-surface); border: 1px solid var(--border-default); color: var(--base-foreground); box-shadow: var(--shadow-lg); }
+.ib-popover input { width: 100%; height: 28px; margin-bottom: 6px; padding: 0 8px; border: 1px solid var(--border-default); border-radius: 6px; outline: none; font: inherit; color: inherit; background: var(--secondary-background); }
+.ib-popover-list { overflow-y: auto; flex: 1; min-height: 0; }
+.ib-popover-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.ib-popover-item:hover { background: var(--secondary-background-hover); }
+.ib-popover-item.selected { background: var(--primary-background); color: #fff; }
+.ib-popover-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-popover-count { flex: none; font-size: 11px; opacity: .7; }
 .ib-empty { padding: 20px; color: var(--muted-foreground); text-align: center; }
-.ib-lightbox { position: fixed; inset: 0; z-index: 10000; background: #000e; display: flex; flex-direction: column; color: #eee; }
-.ib-stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
-.ib-stage img, .ib-stage video { max-width: 96vw; max-height: 100%; object-fit: contain; }
-.ib-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; margin: 0 12px; cursor: pointer; opacity: .6; }
-.ib-nav:hover { opacity: 1; }
-.ib-info { padding: 10px 16px; display: flex; gap: 12px; align-items: flex-start; color: var(--base-foreground); background: var(--interface-panel-surface); }
-.ib-prompt { flex: 1; max-height: 110px; overflow-y: auto; white-space: pre-wrap; font-size: 12px; opacity: .85; }
-.ib-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; }
+.ib-lightbox { position: fixed; inset: 0; z-index: 10000; background: #0a0a0ce8; backdrop-filter: blur(8px); display: flex; flex-direction: column; color: #eee; }
+.ib-lb-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: linear-gradient(to bottom, #0009, transparent); font-size: 12px; color: #ddd; }
+.ib-lb-title { font-weight: 500; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-lb-sub { color: #aaa; white-space: nowrap; }
+.ib-lb-pos { margin-left: auto; padding: 2px 8px; border-radius: 10px; background: #fff1; color: #ccc; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ib-lb-close { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: none; border-radius: 8px; background: #fff1; color: #eee; cursor: pointer; }
+.ib-lb-close:hover { background: #fff3; color: #fff; }
+.ib-stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; padding: 8px 64px 16px; }
+.ib-stage img, .ib-stage video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 12px 40px #0009; }
+.ib-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: #0007; color: #fff; cursor: pointer; opacity: .7; transition: opacity .15s, background .15s; }
+.ib-nav:hover { opacity: 1; background: #000b; }
+.ib-nav:disabled { opacity: .18; pointer-events: none; }
+.ib-nav.prev { left: 14px; }
+.ib-nav.next { right: 14px; }
+.ib-info { flex: none; padding: 12px 16px; display: flex; gap: 16px; align-items: flex-start; border-top: 1px solid var(--interface-stroke); color: var(--base-foreground); background: var(--interface-panel-surface); }
+.ib-meta-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ib-meta-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.ib-meta-tags:empty { display: none; }
+.ib-meta-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: 11px; background: var(--secondary-background); color: var(--base-foreground); }
+.ib-meta-tag b { font-weight: 600; color: var(--muted-foreground); }
+.ib-prompt { max-height: 96px; overflow-y: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.45; color: var(--base-foreground); opacity: .85; }
+.ib-actions { flex: none; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 48%; }
+.ib-btn.fav-on { background: #f5b80028; color: var(--color-brand-yellow, #f5b800); }
+.ib-btn.fav-on:hover { background: #f5b80040; }
 `;
 
 function fileUrl(path) {
@@ -117,9 +150,26 @@ function hoverPlay(cell, file) {
     });
 }
 
-async function fetchPrompt(file) {
+function shortAssetName(name) {
+    const base = name.split("/").pop();
+    return base.replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, "");
+}
+
+async function fetchPromptInfo(file) {
     const res = await api.fetchApi(`/image-browser/prompt?path=${encodeURIComponent(file.path)}`);
-    return res.ok ? (await res.json()).prompt : "";
+    if (!res.ok) return { prompt: "", models: [], loras: [] };
+    const data = await res.json();
+    return { prompt: data.prompt || "", models: data.models || [], loras: data.loras || [] };
+}
+
+async function fetchPrompt(file) {
+    return (await fetchPromptInfo(file)).prompt;
+}
+
+async function fetchAssets(model) {
+    const params = model ? `?model=${encodeURIComponent(model)}` : "";
+    const res = await api.fetchApi(`/image-browser/assets${params}`);
+    return res.ok ? await res.json() : { models: [], loras: [] };
 }
 
 async function copyPrompt(file) {
@@ -220,8 +270,97 @@ function showMenu(event, entries, onClose) {
     document.addEventListener("pointerdown", outside, true);
 }
 
+function showPicker(anchor, { items, selected, multi, placeholder, onSelect }) {
+    document.querySelector(".ib-popover")?.remove();
+    const pop = el("div", { className: "ib-popover" });
+    const filter = el("input", { type: "search", placeholder });
+    const list = el("div", { className: "ib-popover-list" });
+    const chosen = new Set(selected);
+
+    function renderList() {
+        const q = filter.value.trim().toLowerCase();
+        const matches = q ? items.filter(([name]) => name.toLowerCase().includes(q)) : items;
+        if (!matches.length) {
+            list.replaceChildren(el("div", { className: "ib-empty", textContent: items.length ? "No matches" : "None indexed yet" }));
+            return;
+        }
+        list.replaceChildren(
+            ...matches.map(([name, n]) => {
+                const isSel = chosen.has(name);
+                const row = el(
+                    "div",
+                    { className: "ib-popover-item" + (isSel ? " selected" : ""), title: name },
+                    el("span", { className: "ib-popover-name", textContent: shortAssetName(name) }),
+                    el("span", { className: "ib-popover-count", textContent: String(n) })
+                );
+                row.onclick = () => {
+                    if (multi) {
+                        if (chosen.has(name)) chosen.delete(name);
+                        else chosen.add(name);
+                        onSelect([...chosen]);
+                        renderList();
+                    } else {
+                        onSelect(isSel ? "" : name);
+                        close();
+                    }
+                };
+                return row;
+            })
+        );
+    }
+
+    function close() {
+        pop.remove();
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("keydown", onKey, true);
+    }
+
+    function outside(e) {
+        if (!pop.contains(e.target) && !anchor.contains(e.target)) close();
+    }
+
+    function onKey(e) {
+        if (e.key === "Escape") close();
+    }
+
+    filter.oninput = renderList;
+    filter.onkeydown = (e) => e.stopPropagation();
+
+    pop.append(filter, list);
+    document.body.append(pop);
+    renderList();
+
+    const rect = anchor.getBoundingClientRect();
+    const { width, height } = pop.getBoundingClientRect();
+    pop.style.left = Math.max(4, Math.min(rect.left, innerWidth - width - 4)) + "px";
+    pop.style.top = Math.max(4, Math.min(rect.bottom + 4, innerHeight - height - 4)) + "px";
+    filter.focus();
+
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKey, true);
+}
+
 function createBrowser(root) {
-    const state = { q: "", scope: "prompt", kind: "", fav: false, files: [], rows: [], days: [], tile: 110, thumb: 128, token: 0, currentDay: null, hoverDay: -1, colors: null };
+    const state = {
+        q: "",
+        scope: "prompt",
+        kind: "",
+        fav: false,
+        group: "",
+        groupId: "",
+        groupLabel: "",
+        model: "",
+        loras: [],
+        files: [],
+        rows: [],
+        days: [],
+        tile: 110,
+        thumb: 128,
+        token: 0,
+        currentDay: null,
+        hoverDay: -1,
+        colors: null,
+    };
     const tiles = new Map();
     const headers = new Map();
 
@@ -259,6 +398,125 @@ function createBrowser(root) {
     });
     scopeToggle.title = "Also search node types, model names and settings in the embedded workflow";
 
+    const GROUP_LABELS = { "": "Group", run: "Group: Reruns", prompt: "Group: Prompt" };
+    const groupBtn = toggle("Group", false, () => {
+        const rect = groupBtn.getBoundingClientRect();
+        showMenu(
+            { clientX: rect.left, clientY: rect.bottom + 4 },
+            [
+                ["Off" + (state.group === "" ? " ✓" : ""), "layers", () => setGroup("")],
+                ["Reruns (same workflow & prompt)" + (state.group === "run" ? " ✓" : ""), "copy", () => setGroup("run")],
+                ["Same prompt (any workflow)" + (state.group === "prompt" ? " ✓" : ""), "text", () => setGroup("prompt")],
+            ],
+            () => {}
+        );
+    });
+    groupBtn.title = "Collapse duplicate runs into stacks";
+
+    const modelBtn = toggle("Model", false, async () => {
+        const { models } = await fetchAssets("");
+        showPicker(modelBtn, {
+            items: models,
+            selected: state.model ? [state.model] : [],
+            multi: false,
+            placeholder: "Filter models…",
+            onSelect: (model) => {
+                state.model = model;
+                state.groupId = "";
+                updateFilterControls();
+                loadIndex(false);
+            },
+        });
+    });
+    modelBtn.title = "Filter by checkpoint or diffusion model";
+
+    const loraBtn = toggle("LoRA", false, async () => {
+        const { loras } = await fetchAssets(state.model);
+        showPicker(loraBtn, {
+            items: loras,
+            selected: state.loras,
+            multi: true,
+            placeholder: "Filter LoRAs (all selected must match)…",
+            onSelect: (selected) => {
+                state.loras = selected;
+                state.groupId = "";
+                updateFilterControls();
+                loadIndex(false);
+            },
+        });
+    });
+    loraBtn.title = "Filter by one or more LoRAs";
+
+    const chips = el("div", { className: "ib-chips" });
+
+    function setGroup(mode) {
+        state.group = mode;
+        state.groupId = "";
+        state.groupLabel = "";
+        updateFilterControls();
+        loadIndex(false);
+    }
+
+    function openGroup(file) {
+        if (!file.groupHash) return;
+        state.groupId = file.groupHash;
+        const unit = state.group === "prompt" ? "same prompt" : "reruns";
+        state.groupLabel = `${file.groupCount} ${unit}`;
+        updateFilterControls();
+        loadIndex(false);
+    }
+
+    function makeChip(label, title, onRemove) {
+        const x = el("button", { type: "button", title: "Clear filter", onclick: onRemove }, icon("x"));
+        return el("span", { className: "ib-chip", title }, el("span", { textContent: label }), x);
+    }
+
+    function updateFilterControls() {
+        groupBtn.replaceChildren(icon("layers"), GROUP_LABELS[state.group]);
+        setToggle(groupBtn, state.group !== "");
+
+        modelBtn.replaceChildren(icon("box"), state.model ? shortAssetName(state.model) : "Model");
+        setToggle(modelBtn, !!state.model);
+
+        loraBtn.replaceChildren(icon("sliders-horizontal"), state.loras.length ? `LoRA · ${state.loras.length}` : "LoRA");
+        setToggle(loraBtn, state.loras.length > 0);
+
+        const activeChips = [];
+        if (state.model) {
+            activeChips.push(
+                makeChip(`Model: ${shortAssetName(state.model)}`, state.model, () => {
+                    state.model = "";
+                    state.groupId = "";
+                    updateFilterControls();
+                    loadIndex(false);
+                })
+            );
+        }
+        for (const lora of state.loras) {
+            activeChips.push(
+                makeChip(`LoRA: ${shortAssetName(lora)}`, lora, () => {
+                    state.loras = state.loras.filter((l) => l !== lora);
+                    state.groupId = "";
+                    updateFilterControls();
+                    loadIndex(false);
+                })
+            );
+        }
+        if (state.groupId) {
+            activeChips.push(
+                makeChip(`Showing ${state.groupLabel}`, "Return to grouped view", () => {
+                    state.groupId = "";
+                    state.groupLabel = "";
+                    updateFilterControls();
+                    loadIndex(false);
+                })
+            );
+        }
+        chips.replaceChildren(...activeChips);
+    }
+
+    updateFilterControls();
+
     const size = el("input", { type: "range", min: 60, max: 400, value: localStorage.getItem("ib.size") || 110, title: "Thumbnail size" });
     size.oninput = () => {
         localStorage.setItem("ib.size", size.value);
@@ -270,9 +528,12 @@ function createBrowser(root) {
         el("style", { textContent: css }),
         el("div", { className: "ib-root" },
             el("div", { className: "ib-bar" },
-                el("div", { className: "ib-row" }, el("span", { className: "ib-search" }, icon("search"), search)),
-                el("div", { className: "ib-row" }, ...kindToggles, favToggle, scopeToggle),
-                el("div", { className: "ib-row" }, el("label", { className: "ib-size" }, icon("layout-grid"), size), count)
+                el("div", { className: "ib-row nowrap" },
+                    el("span", { className: "ib-search" }, icon("search"), search),
+                    el("label", { className: "ib-size" }, icon("layout-grid"), size)
+                ),
+                el("div", { className: "ib-row" }, ...kindToggles, favToggle, scopeToggle, groupBtn, modelBtn, loraBtn, count),
+                chips
             ),
             el("div", { className: "ib-body" }, scroller, sticky, rail, bubble)
         )
@@ -450,13 +711,35 @@ function createBrowser(root) {
 
     async function loadIndex(keepPosition) {
         const token = ++state.token;
-        const params = new URLSearchParams({ q: state.q, scope: state.scope, kind: state.kind, fav: state.fav ? "1" : "" });
+        const params = new URLSearchParams({
+            q: state.q,
+            scope: state.scope,
+            kind: state.kind,
+            fav: state.fav ? "1" : "",
+        });
+        if (state.model) params.set("model", state.model);
+        for (const lora of state.loras) params.append("lora", lora);
+        if (state.group) params.set("group", state.group);
+        if (state.groupId) params.set("group_id", state.groupId);
+
         const rows = await (await api.fetchApi(`/image-browser/index?${params}`)).json();
         if (token !== state.token) return;
 
         const anchor = keepPosition && anchorFile();
-        state.files = rows.map(([path, mtime, kind, day, fav]) => ({ path, mtime, kind, day, fav: !!fav }));
-        count.textContent = `${state.files.length} files`;
+        state.files = rows.map(([path, mtime, kind, day, fav, groupCount, groupHash]) => ({
+            path,
+            mtime,
+            kind,
+            day,
+            fav: !!fav,
+            groupCount: groupCount || 1,
+            groupHash: groupHash || null,
+        }));
+        const total = state.files.reduce((sum, f) => sum + f.groupCount, 0);
+        count.textContent =
+            state.group && !state.groupId && total !== state.files.length
+                ? `${state.files.length} groups (${total} files)`
+                : `${state.files.length} files`;
         if (!keepPosition) scroller.scrollTop = 0;
 
         layout();
@@ -473,6 +756,18 @@ function createBrowser(root) {
             hoverPlay(c, file);
         }
         if (file.fav) c.append(el("i", { className: "ib-fav icon-[lucide--star]" }));
+        if (file.groupCount > 1 && file.groupHash) {
+            const stack = el("span", {
+                className: "ib-stack",
+                textContent: `×${file.groupCount}`,
+                title: `Show all ${file.groupCount} outputs in this group`,
+            });
+            stack.onclick = (e) => {
+                e.stopPropagation();
+                openGroup(file);
+            };
+            c.append(stack);
+        }
 
         c.onclick = () => openLightbox(indexOf(file));
         c.oncontextmenu = (e) => {
@@ -522,8 +817,13 @@ function createBrowser(root) {
     }
 
     function menuEntries(file) {
-        return [
+        const entries = [
             ["Inspect", "zoom-in", () => openLightbox(indexOf(file))],
+        ];
+        if (file.groupCount > 1 && file.groupHash) {
+            entries.push([`Show all ${file.groupCount} in group`, "layers", () => openGroup(file)]);
+        }
+        entries.push(
             ["Add to current workflow", "plus", () => addLoaderNode(file)],
             ["Open workflow", "workflow", () => loadWorkflow(file)],
             [file.fav ? "Remove from favorites" : "Add to favorites", "star", () => toggleFavorite(file)],
@@ -533,8 +833,9 @@ function createBrowser(root) {
             ["Open in new tab", "external-link", () => window.open(fileUrl(file.path), "_blank")],
             ["Download", "download", () => download(file)],
             null,
-            ["Delete", "trash-2", () => confirmDelete(file), true],
-        ];
+            ["Delete", "trash-2", () => confirmDelete(file), true]
+        );
+        return entries;
     }
 
     function resizeRail() {
@@ -625,10 +926,23 @@ function createBrowser(root) {
     resize.observe(scroller);
 
     function openLightbox(index) {
+        const topTitle = el("span", { className: "ib-lb-title" });
+        const topDate = el("span", { className: "ib-lb-sub" });
+        const topPos = el("span", { className: "ib-lb-pos" });
+        const closeBtn = el("button", { className: "ib-lb-close", type: "button", title: "Close (Esc)", onclick: close }, icon("x"));
+        const topBar = el("div", { className: "ib-lb-top" }, topTitle, topDate, topPos, closeBtn);
+
         const stage = el("div", { className: "ib-stage" });
+        const metaTags = el("div", { className: "ib-meta-tags" });
         const prompt = el("div", { className: "ib-prompt" });
         const actions = el("div", { className: "ib-actions" });
-        const box = el("div", { className: "ib-lightbox", tabIndex: -1 }, stage, el("div", { className: "ib-info" }, prompt, actions));
+        const box = el(
+            "div",
+            { className: "ib-lightbox", tabIndex: -1 },
+            topBar,
+            stage,
+            el("div", { className: "ib-info" }, el("div", { className: "ib-meta-col" }, metaTags, prompt), actions)
+        );
 
         function close() {
             box.remove();
@@ -639,16 +953,28 @@ function createBrowser(root) {
             index = i;
             const file = state.files[i];
 
-            const prev = el("i", { className: "ib-nav icon-[lucide--chevron-left]", onclick: () => show(index - 1) });
-            const next = el("i", { className: "ib-nav icon-[lucide--chevron-right]", onclick: () => show(index + 1) });
-            prev.style.left = "0";
-            next.style.right = "0";
+            topTitle.textContent = file.path;
+            topTitle.title = file.path;
+            topDate.textContent = new Date(file.mtime * 1000).toLocaleString();
+            topPos.textContent = `${index + 1} / ${state.files.length}`;
+
+            const prev = el("button", { className: "ib-nav prev", type: "button", disabled: index === 0, title: "Previous (←)", onclick: () => show(index - 1) }, icon("chevron-left"));
+            const next = el("button", { className: "ib-nav next", type: "button", disabled: index === state.files.length - 1, title: "Next (→)", onclick: () => show(index + 1) }, icon("chevron-right"));
             stage.replaceChildren(fullMedia(file), prev, next);
 
-            const header = `${file.path}  ·  ${new Date(file.mtime * 1000).toLocaleString()}\n\n`;
-            prompt.textContent = header;
-            fetchPrompt(file).then((text) => {
-                if (state.files[index] === file) prompt.textContent = header + (text || "(no prompt metadata)");
+            metaTags.replaceChildren();
+            prompt.textContent = "";
+            fetchPromptInfo(file).then(({ prompt: text, models, loras }) => {
+                if (state.files[index] !== file) return;
+                const tags = [];
+                for (const m of models) {
+                    tags.push(el("span", { className: "ib-meta-tag", title: m }, el("b", { textContent: "Model" }), shortAssetName(m)));
+                }
+                for (const l of loras) {
+                    tags.push(el("span", { className: "ib-meta-tag", title: l }, el("b", { textContent: "LoRA" }), shortAssetName(l)));
+                }
+                metaTags.replaceChildren(...tags);
+                prompt.textContent = text || "(no prompt metadata)";
             });
 
             const remove = button("Delete", "trash-2", async () => {
@@ -657,18 +983,43 @@ function createBrowser(root) {
                 show(Math.min(index, state.files.length - 1));
             }, "danger");
             remove.classList.add("ib-delete");
+            remove.title = "Delete (Del)";
 
-            actions.replaceChildren(
+            const fav = button(
+                file.fav ? "Favorited" : "Favorite",
+                "star",
+                async () => {
+                    await toggleFavorite(file);
+                    if (!state.files.length) return close();
+                    show(Math.min(indexOf(file) === -1 ? index : indexOf(file), state.files.length - 1));
+                },
+                file.fav ? "fav-on" : ""
+            );
+            fav.classList.add("ib-fav-btn");
+            fav.title = "Toggle favorite (F)";
+
+            const bar = [
+                fav,
+                button("Open workflow", "workflow", async () => (await loadWorkflow(file)) && close()),
                 button("Add to workflow", "plus", () => {
                     addLoaderNode(file);
                     close();
                 }),
-                button("Open workflow", "workflow", async () => (await loadWorkflow(file)) && close()),
+            ];
+            if (file.groupCount > 1 && file.groupHash) {
+                bar.push(
+                    button(`Show ${file.groupCount} in group`, "layers", () => {
+                        close();
+                        openGroup(file);
+                    })
+                );
+            }
+            bar.push(
                 button("Copy prompt", "copy", () => copyPrompt(file)),
                 button("Download", "download", () => download(file)),
-                remove,
-                button("Close", "x", close)
+                remove
             );
+            actions.replaceChildren(...bar);
         }
 
         box.onkeydown = (e) => {
@@ -676,6 +1027,7 @@ function createBrowser(root) {
             else if (e.key === "ArrowLeft") show(index - 1);
             else if (e.key === "ArrowRight") show(index + 1);
             else if (e.key === "Delete") actions.querySelector(".ib-delete").click();
+            else if (e.key === "f" || e.key === "F") actions.querySelector(".ib-fav-btn").click();
             else return;
             e.preventDefault();
             e.stopPropagation();

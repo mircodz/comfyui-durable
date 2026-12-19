@@ -22,6 +22,9 @@ NODE_CLASS_MAPPINGS = {}
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
+ASSET_EXTS = (".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".sft")
+MODEL_KEYS = {"ckpt_name", "unet_name", "diffusion_model", "model_name"}
+NON_MODEL_CLASSES = ("upscale", "vae", "clip", "controlnet", "lora", "ipadapter", "stylemodel")
 RESCAN_INTERVAL = 30
 SCAN_BATCH = 200
 THUMB_SIZES = (128, 256, 512)
@@ -42,15 +45,33 @@ def connect():
             size INTEGER,
             kind TEXT,
             prompt TEXT,
-            workflow TEXT
+            workflow TEXT,
+            run_hash TEXT,
+            prompt_hash TEXT
         );
         CREATE INDEX IF NOT EXISTS files_mtime ON files(mtime);
         CREATE TABLE IF NOT EXISTS favorites (path TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS file_assets (
+            path TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            PRIMARY KEY (path, kind, name)
+        );
+        CREATE INDEX IF NOT EXISTS file_assets_kind_name ON file_assets(kind, name);
     """)
-    # v1 indexes comma-separated tag prompts, so rows from older versions are re-read
-    if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
+    if "run_hash" not in cols:
+        conn.execute("ALTER TABLE files ADD COLUMN run_hash TEXT")
+    if "prompt_hash" not in cols:
+        conn.execute("ALTER TABLE files ADD COLUMN prompt_hash TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS files_run_hash ON files(run_hash)")
+    conn.execute("CREATE INDEX IF NOT EXISTS files_prompt_hash ON files(prompt_hash)")
+
+    # v2 adds run_hash, prompt_hash, and model/lora extraction
+    if conn.execute("PRAGMA user_version").fetchone()[0] < 2:
         conn.execute("DELETE FROM files")
-        conn.execute("PRAGMA user_version = 1")
+        conn.execute("DELETE FROM file_assets")
+        conn.execute("PRAGMA user_version = 2")
         conn.commit()
     return conn
 
@@ -80,19 +101,63 @@ def read_metadata(full_path, kind):
         return prompt, workflow
 
 
-def prompt_text(prompt):
-    """Collect the literal string inputs of the API graph, which is where prompts live."""
+def parse_prompt(prompt):
+    """Extract searchable text, dedup hashes, and model/LoRA names from the API prompt graph."""
     try:
         graph = json.loads(prompt)
     except (TypeError, ValueError):
-        return ""
+        return "", None, None, []
+
+    if not isinstance(graph, dict):
+        return "", None, None, []
 
     texts = []
-    for node in graph.values():
-        for value in node.get("inputs", {}).values():
-            if isinstance(value, str) and any(c in value.strip() for c in " ,\n"):
-                texts.append(value)
-    return "\n".join(texts)
+    cleaned = {}
+    assets = set()
+
+    for node_id, node in graph.items():
+        if not isinstance(node, dict):
+            continue
+        cls = str(node.get("class_type", ""))
+        cls_low = cls.lower()
+        inputs = node.get("inputs", {})
+        if not isinstance(inputs, dict):
+            continue
+
+        clean_inputs = {}
+        for k, v in inputs.items():
+            k_low = k.lower()
+            if "seed" not in k_low and k_low not in ("filename_prefix", "control_after_generate"):
+                clean_inputs[k] = v
+
+            if isinstance(v, str):
+                stripped = v.strip()
+                if stripped and any(c in stripped for c in " ,\n"):
+                    texts.append(v)
+
+                if stripped and stripped.lower() != "none":
+                    norm = stripped.replace("\\", "/")
+                    low = norm.lower()
+                    if "lora" in k_low or ("lora" in cls_low and low.endswith(ASSET_EXTS)):
+                        assets.add(("lora", norm))
+                    elif (
+                        (k_low in MODEL_KEYS and not any(x in cls_low for x in NON_MODEL_CLASSES))
+                        or (("checkpoint" in cls_low or "unet" in cls_low or "diffusionmodel" in cls_low) and low.endswith(ASSET_EXTS))
+                    ):
+                        assets.add(("model", norm))
+            elif isinstance(v, dict) and v.get("on", True) and isinstance(v.get("lora"), str):
+                # Support dict-based LoRA entries such as rgthree Power Lora Loader
+                lora = v["lora"].strip().replace("\\", "/")
+                if lora and lora.lower() != "none":
+                    assets.add(("lora", lora))
+
+        cleaned[str(node_id)] = {"class_type": cls, "inputs": clean_inputs}
+
+    text = "\n".join(texts)
+    norm_text = " ".join(text.split()).lower()
+    prompt_hash = hashlib.sha256(norm_text.encode()).hexdigest()[:16] if norm_text else None
+    run_hash = hashlib.sha256(json.dumps(cleaned, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16] if cleaned else None
+    return text, run_hash, prompt_hash, sorted(assets)
 
 
 def thumb_path(rel, mtime, size, px):
@@ -156,6 +221,7 @@ def scan():
 
     with db_lock:
         db.executemany("DELETE FROM files WHERE path = ?", [(p,) for p in removed])
+        db.executemany("DELETE FROM file_assets WHERE path = ?", [(p,) for p in removed])
         db.commit()
 
     if changed:
@@ -164,16 +230,26 @@ def scan():
     last_notify = time.monotonic()
     for start in range(0, len(changed), SCAN_BATCH):
         rows = []
+        asset_rows = []
+        batch_paths = []
         for rel, mtime, size, kind in changed[start:start + SCAN_BATCH]:
             try:
                 prompt, workflow = read_metadata(os.path.join(root, rel), kind)
+                text, run_hash, prompt_hash, assets = parse_prompt(prompt)
             except Exception as e:
                 logging.debug(f"comfy-durable: could not read metadata of {rel}: {e}")
-                prompt = workflow = None
-            rows.append((rel, mtime, size, kind, prompt_text(prompt), workflow))
+                workflow = None
+                text, run_hash, prompt_hash, assets = "", None, None, []
+            rows.append((rel, mtime, size, kind, text, workflow, run_hash, prompt_hash))
+            batch_paths.append((rel,))
+            for asset_kind, asset_name in assets:
+                asset_rows.append((rel, asset_kind, asset_name))
 
         with db_lock:
-            db.executemany("INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?)", rows)
+            db.executemany("INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+            db.executemany("DELETE FROM file_assets WHERE path = ?", batch_paths)
+            if asset_rows:
+                db.executemany("INSERT OR IGNORE INTO file_assets VALUES (?, ?, ?)", asset_rows)
             db.commit()
 
         if time.monotonic() - last_notify > 5:
@@ -218,6 +294,22 @@ def filters(params):
         args.append(params["kind"])
     if params.get("fav") == "1":
         where.append("path IN (SELECT path FROM favorites)")
+    if params.get("model"):
+        where.append("path IN (SELECT path FROM file_assets WHERE kind = 'model' AND name = ?)")
+        args.append(params["model"])
+
+    loras = params.getall("lora", []) if hasattr(params, "getall") else ([params["lora"]] if params.get("lora") else [])
+    for lora in loras:
+        if lora:
+            where.append("path IN (SELECT path FROM file_assets WHERE kind = 'lora' AND name = ?)")
+            args.append(lora)
+
+    group = params.get("group")
+    group_id = params.get("group_id")
+    if group in ("run", "prompt") and group_id:
+        col = "run_hash" if group == "run" else "prompt_hash"
+        where.append(f"{col} = ?")
+        args.append(group_id)
 
     columns = ("path", "prompt", "workflow") if params.get("scope") == "workflow" else ("path", "prompt")
     for term in params.get("q", "").split():
@@ -232,22 +324,94 @@ def filters(params):
 async def file_index(request):
     scan_wanted.set()
     where, args = filters(request.query)
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
 
-    sql = "SELECT path, mtime, kind, strftime('%Y-%m-%d', mtime, 'unixepoch', 'localtime'), path IN (SELECT path FROM favorites) FROM files"
-    if where:
-        sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY mtime DESC, path DESC"
+    group = request.query.get("group")
+    group_id = request.query.get("group_id")
+    if group in ("run", "prompt") and not group_id:
+        col = "run_hash" if group == "run" else "prompt_hash"
+        sql = f"""
+            WITH filtered AS (
+                SELECT path, mtime, kind,
+                       path IN (SELECT path FROM favorites) AS fav,
+                       {col} AS ghash,
+                       COALESCE({col}, path) AS gkey
+                FROM files{where_sql}
+            ),
+            ranked AS (
+                SELECT path, mtime, kind, fav, ghash,
+                       COUNT(*) OVER (PARTITION BY gkey) AS gcount,
+                       MAX(mtime) OVER (PARTITION BY gkey) AS g_mtime,
+                       ROW_NUMBER() OVER (PARTITION BY gkey ORDER BY fav DESC, mtime DESC, path DESC) AS rn
+                FROM filtered
+            )
+            SELECT path, mtime, kind,
+                   strftime('%Y-%m-%d', g_mtime, 'unixepoch', 'localtime'),
+                   fav, gcount, ghash
+            FROM ranked
+            WHERE rn = 1
+            ORDER BY g_mtime DESC, path DESC
+        """
+    else:
+        sql = (
+            "SELECT path, mtime, kind, strftime('%Y-%m-%d', mtime, 'unixepoch', 'localtime'), "
+            "path IN (SELECT path FROM favorites), 1, NULL FROM files"
+            + where_sql
+            + " ORDER BY mtime DESC, path DESC"
+        )
 
     rows = await asyncio.to_thread(query, sql, args)
     return web.json_response(rows)
 
 
+@routes.get("/image-browser/assets")
+async def list_assets(request):
+    model = request.query.get("model", "")
+
+    def fetch():
+        with db_lock:
+            models = db.execute(
+                "SELECT name, COUNT(*) FROM file_assets WHERE kind = 'model' GROUP BY name ORDER BY COUNT(*) DESC, name ASC"
+            ).fetchall()
+            if model:
+                loras = db.execute(
+                    """
+                    SELECT name, COUNT(*) FROM file_assets
+                    WHERE kind = 'lora'
+                      AND path IN (SELECT path FROM file_assets WHERE kind = 'model' AND name = ?)
+                    GROUP BY name
+                    ORDER BY COUNT(*) DESC, name ASC
+                    """,
+                    (model,),
+                ).fetchall()
+            else:
+                loras = db.execute(
+                    "SELECT name, COUNT(*) FROM file_assets WHERE kind = 'lora' GROUP BY name ORDER BY COUNT(*) DESC, name ASC"
+                ).fetchall()
+            return {"models": models, "loras": loras}
+
+    return web.json_response(await asyncio.to_thread(fetch))
+
+
 @routes.get("/image-browser/prompt")
 async def get_prompt(request):
-    rows = await asyncio.to_thread(query, "SELECT prompt FROM files WHERE path = ?", (request.query["path"],))
-    if not rows:
+    rel = request.query["path"]
+
+    def fetch():
+        with db_lock:
+            rows = db.execute("SELECT prompt FROM files WHERE path = ?", (rel,)).fetchall()
+            if not rows:
+                return None
+            assets = db.execute("SELECT kind, name FROM file_assets WHERE path = ? ORDER BY name ASC", (rel,)).fetchall()
+            return rows[0][0] or "", assets
+
+    result = await asyncio.to_thread(fetch)
+    if result is None:
         raise web.HTTPNotFound()
-    return web.json_response({"prompt": rows[0][0] or ""})
+    prompt_str, assets = result
+    models = [name for kind, name in assets if kind == "model"]
+    loras = [name for kind, name in assets if kind == "lora"]
+    return web.json_response({"prompt": prompt_str, "models": models, "loras": loras})
 
 
 @routes.get("/image-browser/workflow")
@@ -290,6 +454,7 @@ async def delete_files(request):
             os.remove(full)
     placeholders = ", ".join("?" * len(paths))
     await asyncio.to_thread(query, f"DELETE FROM files WHERE path IN ({placeholders})", paths)
+    await asyncio.to_thread(query, f"DELETE FROM file_assets WHERE path IN ({placeholders})", paths)
     await asyncio.to_thread(query, f"DELETE FROM favorites WHERE path IN ({placeholders})", paths)
     scan_wanted.set()
     return web.json_response({"deleted": len(paths)})

@@ -1,0 +1,13 @@
+[project]
+name = "comfyui-durable"
+description = "Durable prompt queue and fast indexed output browser for ComfyUI."
+version = "0.1.0"
+license = { file = "LICENSE" }
+dependencies = ["Pillow", "av"]
+
+[project.urls]
+Repository = "https://github.com/mircodz/comfyui-durable"
+
+[tool.comfy]
+PublisherId = "mircodz"
+DisplayName = "Comfy Durable"
